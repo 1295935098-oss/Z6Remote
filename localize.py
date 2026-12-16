@@ -86,6 +86,9 @@ parts=[]
 for i,(name,first,last) in enumerate(chunks):
     title=('private ' if i<5 else '')+'var '+name+': some View {'
     lineset=''.join(lines[first-1:last])
+    if not i:
+        assert '        AppShell(' in lineset
+        lineset=lineset.replace('        AppShell(', '        return AppShell(',1)
     if i:
         lineset='        '+chunks[i-1][0]+'\n'+lineset
     parts.append('    '+title+'\n'+lineset+'    }\n')
