@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   app:
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [device, simulator]
     runs-on: macos-15-intel
     timeout-minutes: 55
     steps:
@@ -27,21 +31,27 @@ jobs:
         run: |
           echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
           python3 localize.py
+      - name: Check Swift syntax
+        run: |
+          xcrun swiftc -frontend -parse OpenZCine/ios/Runner/*.swift
+          git -C OpenCine diff --name-only -- '*.swift' | sed 's|^|OpenCine/|' | xargs xcrun swiftc -frontend -parse
       - name: Build iPhone and iPad
+        if: matrix.task == 'device'
         run: |
           xcodebuild -version
           bash build.sh
       - uses: actions/upload-artifact@v4
+        if: matrix.task == 'device'
         with:
           name: OpenZCine-ZH-unsigned
           path: OpenZCine-ZH.ipa
           retention-days: 30
           if-no-files-found: error
       - name: Verify on simulator
-        if: hashFiles('smoke.sh') != ''
+        if: matrix.task == 'simulator'
         run: bash smoke.sh
       - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('smoke.sh') != ''
+        if: always() && matrix.task == 'simulator'
         with:
           name: Chinese-UI
           path: previews

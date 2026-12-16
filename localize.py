@@ -42,6 +42,8 @@ for name,items in json.loads(P("short.json").read_text()).items():
 hints.update(json.loads(P("panels.json").read_text()))
 hints["PairingWizard.swift"].update({"Find your camera":"查找相机","Join camera Wi-Fi":"加入相机 Wi-Fi"})
 hints["MonitorReferenceCopy.swift"].pop("REF",None)
+hints['NativeAppRoot.swift'].pop(') nearby. Pair a new camera to add another.')
+hints['NativeAppRoot.swift'].pop('). Tap one to connect.')
 targets=[*app.joinpath("Runner").rglob("*.swift"),*P("OpenCine/Sources").rglob("*.swift")]
 for name,items in hints.items():
     paths=[p for p in targets if p.name==name]
@@ -71,3 +73,27 @@ labels='["PEAK":"峰值","FALSE":"伪色","ZEBRA":"斑马纹","WAVE":"波形","P
 change(next(base.rglob("MonitorAssistChip.swift")),'Text(id).font','Text('+labels+'[id] ?? id).font')
 change(next(base.rglob("MonitorSettingsPage.swift")),'tab.rawValue, subtitle:', '["Link":"连接","Sharing":"共享","View Assist":"监看辅助","Controls":"控制","Display":"显示","Storage":"存储","System":"系统"][tab.rawValue] ?? tab.rawValue, subtitle:')
 
+
+# Xcode 26.3 times out type-checking the upstream root's long modifier chain.
+# Split only at existing modifier boundaries and preserve the execution order.
+root=app/'Runner/LinkExperience.swift'
+s=root.read_text()
+lines=s.splitlines(keepends=True)
+assert lines[17].strip()=='var body: some View {'
+assert lines[127].strip()=='}'
+chunks=[('zhShell',19,35),('zhOverlays',36,62),('zhLifecycle',63,84),('zhPairing',85,94),('zhWifi',95,111),('body',112,127)]
+parts=[]
+for i,(name,first,last) in enumerate(chunks):
+    title=('private ' if i<5 else '')+'var '+name+': some View {'
+    lineset=''.join(lines[first-1:last])
+    if i:
+        lineset='        '+chunks[i-1][0]+'\n'+lineset
+    parts.append('    '+title+'\n'+lineset+'    }\n')
+s=''.join(lines[:17])+'\n'.join(parts)+''.join(lines[128:])
+s=s.replace("Join the same regular Wi-Fi as the sharing device. Leave the camera's own Wi-Fi before watching; it may block traffic between devices.","请与分享设备加入同一常规 Wi-Fi。观看前先离开相机热点，以免热点阻止设备间传输。")
+root.write_text('// Modified by Z6Remote: divide long SwiftUI expression and translate viewer instructions.\n'+s)
+
+
+native=app/'Runner/NativeAppRoot.swift'
+change(native,r'Found \(cameras.count) saved camera\(cameras.count == 1 ? "" : "s") nearby. Pair a new camera to add another.',r'附近发现 \(cameras.count) 台已保存的相机。可配对新相机以继续添加。')
+change(native,r'Found \(count) camera\(count == 1 ? "" : "s"). Tap one to connect.',r'发现 \(count) 台相机。轻点即可连接。')
