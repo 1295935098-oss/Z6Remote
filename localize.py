@@ -5,7 +5,7 @@ app=P('OpenZCine/ios')
 paths=[app/'Runner/Localizable.xcstrings']+sorted(P('OpenCine/Sources').glob('*/Resources/Localizable.xcstrings'))
 keys=json.loads(P('keys.json').read_text())
 translations=P('zh.txt').read_text().splitlines()
-assert len(translations)<=len(keys)
+assert len(translations)==len(keys)==1782
 table=dict(zip(keys,translations))
 for p in paths:
     catalog=json.loads(p.read_text())
@@ -13,6 +13,8 @@ for p in paths:
         assert k in keys,k
         if k not in table: continue
         v=table[k] if table[k]!='=' else k
+        if not k: continue
+        v=v.replace('\\n','\n')
         spec=r'%(?:\d+\$)?[+-]?(?:\d+)?(?:\.\d+)?(?:ll|l|z)?[diuoxXfFeEgGs@%]'
         assert re.findall(spec,k)==re.findall(spec,v),(k,v)
         for lang in ['zh-Hans','en']:
