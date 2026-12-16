@@ -1,4 +1,14 @@
 {
+ "CamerasPage.swift": {
+  "Multi-view": "多画面"
+ },
+ "MonitorStatusPresentation.swift": {
+  "REC": "录像",
+  "STBY": "待机",
+  "Recording": "正在录像",
+  "Standby": "待机",
+  "Recording state unknown": "录像状态未知"
+ },
  "ConnectionProgress.swift": {
   "Nikon camera": "尼康相机",
   "Connecting…": "连接中…",
