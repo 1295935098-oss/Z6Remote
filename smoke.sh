@@ -8,9 +8,9 @@ for kind in iPhone iPad; do
   xcrun simctl boot "$id" || true
   xcrun simctl bootstatus "$id" -b
   xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Runner.app
-  for view in normal ZC_DEMO_CAMERA_LIST ZC_DEMO_SAVED_PATHS; do
-    env "SIMCTL_CHILD_$view=1" xcrun simctl launch --terminate-running-process "$id" org.z6remote.openzcine.zh -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-    sleep 7
+  for view in normal ZC_DEMO_CAMERA_LIST ZC_DEMO_AUTOSTART ZC_DEMO_SAVED_PATHS; do
+    env SIMCTL_CHILD_ZC_DEMO_CPU_FEED=1 "SIMCTL_CHILD_$view=1" xcrun simctl launch --terminate-running-process "$id" org.z6remote.openzcine.zh -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+    sleep 9
     xcrun simctl io "$id" screenshot "previews/$kind-$view.png"
   done
   xcrun simctl shutdown "$id"

@@ -34,3 +34,20 @@ s=s.replace('PRODUCT_BUNDLE_IDENTIFIER = com.opencapture.openzcine;', 'PRODUCT_B
 s=re.sub(r'^\s*WTCH0+?(?:80 /\* Embed Watch Content \*/|92 /\* PBXTargetDependency \*/),\s*$', '', s, flags=re.M)
 p.write_text(s)
 
+
+# Additional display copy that does not go through String Catalogs.
+hints=json.loads(P("hints.json").read_text())
+for name,items in json.loads(P("short.json").read_text()).items():
+    hints.setdefault(name,{}).update(items)
+targets=[*app.joinpath("Runner").rglob("*.swift"),*P("OpenCine/Sources").rglob("*.swift")]
+for name,items in hints.items():
+    paths=[p for p in targets if p.name==name]
+    assert len(paths)==1,name
+    path=paths[0]
+    source=path.read_text()
+    for key,value in items.items():
+        assert '"'+key+'"' in source, (path,key)
+        assert re.findall(r'\\\([^()]*\)',key)==re.findall(r'\\\([^()]*\)',value),key
+        source=source.replace('"'+key+'"','"'+value+'"')
+    path.write_text('// Modified by Z6Remote: Simplified Chinese display text.\n'+source)
+    print(name,len(items))

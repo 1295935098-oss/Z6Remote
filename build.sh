@@ -5,5 +5,6 @@ mkdir -p Payload
 ditto dd/Build/Products/Release-iphoneos/Runner.app Payload/Runner.app
 lipo Payload/Runner.app/Runner -verify_arch arm64
 plutil -lint Payload/Runner.app/Info.plist
+python3 verify.py
 ditto -c -k --keepParent Payload OpenZCine-ZH.ipa
 unzip -tq OpenZCine-ZH.ipa
