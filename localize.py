@@ -39,6 +39,9 @@ p.write_text(s)
 hints=json.loads(P("hints.json").read_text())
 for name,items in json.loads(P("short.json").read_text()).items():
     hints.setdefault(name,{}).update(items)
+hints.update(json.loads(P("panels.json").read_text()))
+hints["PairingWizard.swift"].update({"Find your camera":"查找相机","Join camera Wi-Fi":"加入相机 Wi-Fi"})
+hints["MonitorReferenceCopy.swift"].pop("REF",None)
 targets=[*app.joinpath("Runner").rglob("*.swift"),*P("OpenCine/Sources").rglob("*.swift")]
 for name,items in hints.items():
     paths=[p for p in targets if p.name==name]
@@ -51,3 +54,20 @@ for name,items in hints.items():
         source=source.replace('"'+key+'"','"'+value+'"')
     path.write_text('// Modified by Z6Remote: Simplified Chinese display text.\n'+source)
     print(name,len(items))
+
+# Keep raw values used by storage and command routing unchanged.
+def change(p, before, after):
+    s=p.read_text()
+    assert before in s,(p,before)
+    s=s.replace(before,after)
+    if not s.startswith('// Modified by Z6Remote:'):
+        s='// Modified by Z6Remote: Simplified Chinese display text.\n'+s
+    p.write_text(s)
+base=P("OpenCine/Sources")
+tool=base/"MonitorPresentation/MonitorAssistTool.swift"
+for en,zh in {"Peaking":"峰值对焦","False Color":"伪色","Zebra":"斑马纹","Waveform":"波形图","RGB Parade":"RGB 分量示波图","Histogram":"直方图","Vectorscope":"矢量示波器","Traffic Lights":"警示灯","ND Suggestion":"ND 建议","EV Meter":"曝光表","Audio Levels":"音频电平","Guides":"构图辅助","Grid":"网格","Crosshair":"中心十字线","Level":"水平仪","Anamorphic Desqueeze":"变形宽银幕校正","Mirror":"镜像","Parade":"分量示波图"}.items():
+    change(tool,': "'+en+'"',': "'+zh+'"')
+labels='["PEAK":"峰值","FALSE":"伪色","ZEBRA":"斑马纹","WAVE":"波形","PARADE":"分量","HISTO":"直方图","VECTOR":"矢量","LIGHTS":"警示","AUDIO":"音频","GUIDES":"构图","GRID":"网格","CROSS":"十字","LEVEL":"水平","DE-SQ":"还原","MIRROR":"镜像","PROMPT":"提词","REF":"参考"]'
+change(next(base.rglob("MonitorAssistChip.swift")),'Text(id).font','Text('+labels+'[id] ?? id).font')
+change(next(base.rglob("MonitorSettingsPage.swift")),'tab.rawValue, subtitle:', '["Link":"连接","Sharing":"共享","View Assist":"监看辅助","Controls":"控制","Display":"显示","Storage":"存储","System":"系统"][tab.rawValue] ?? tab.rawValue, subtitle:')
+

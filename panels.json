@@ -1,0 +1,81 @@
+{
+ "NativeCameraSessionError.swift": {
+  "Enter the camera IP address, or connect to the camera's Wi-Fi network first.": "请输入相机 IP 地址，或先加入相机 Wi-Fi。",
+  "The camera closed the connection.": "相机关闭了连接。",
+  "Camera control expired before the command was sent.": "指令发出前，相机控制权已过期。",
+  "\\(label) timed out.": "\\(label) 超时。",
+  "Expected \\(expected), got PTP-IP packet \\(actual.rawValue).": "预期 \\(expected)，实际收到 PTP/IP 数据包 \\(actual.rawValue)。",
+  "Another device is connected to this camera. Disconnect it there, then try again.": "其他设备正在连接此相机。请先断开原设备后重试。",
+  "The camera rejected the PTP-IP handshake: \\(reason).": "相机拒绝 PTP/IP 握手：\\(reason)。",
+  "Camera rejected \\(operation) with response \\(response).": "相机拒绝 \\(operation)，响应为 \\(response)。",
+  "Invalid PTP-IP packet length \\(length).": "无效的 PTP/IP 数据包长度 \\(length)。",
+  "iOS blocked local network socket access. If Local Network is enabled in Settings, confirm the phone is on the camera Wi-Fi/LAN and try again.": "iOS 阻止了本地网络访问。若已在设置中允许，请确认手机接入相机 Wi-Fi 或同一局域网后重试。",
+  "Pairing was rejected.": "配对被拒绝。",
+  "The Nikon did not provide a pairing code. Restart Connect to PC on the camera, then pair again.": "未收到尼康相机的配对码。请在机身上重新启动“连接到计算机”，再配对。",
+  "The camera requires first-time pairing before app control can start.": "此相机须先完成首次配对，才能启用应用控制。",
+  "The camera is recording. It reconnects when the take ends.": "相机正在录像，结束后会尝试重连。"
+ },
+ "MonitorMediaGalleryLabels.swift": {
+  "Nothing in this tab matches the filters.": "本页没有符合筛选条件的项目。",
+  "Nothing on this camera yet. Record a clip, then pull to refresh.": "相机上暂无内容。请拍摄后下拉刷新。",
+  "Nothing favorited yet. Star a clip to find it here.": "暂无收藏。为片段加星标后可在此查看。",
+  "No videos on this camera yet. Record a clip, then pull to refresh.": "相机上暂无视频。录制后下拉刷新。",
+  "No photos on this camera yet. Capture a still, then pull to refresh.": "相机上暂无照片。拍照后下拉刷新。",
+  "Connect the camera to list clips on the body.": "连接相机后查看机身片段。",
+  "No cached clips here. Connect the camera to list clips on the body.": "暂无缓存。请连接相机以查看机身片段。",
+  "Camera disconnected. Showing clips cached on this phone.": "相机已断开。正在显示手机缓存的片段。",
+  "Tap to open · Hold, then drag to select": "轻点打开 · 按住再拖动可多选",
+  "Swipe to scroll · Hold or drag sideways to select": "滑动浏览 · 按住或横向拖动选择",
+  "Listing clips on camera…": "正在列出相机上的片段…",
+  "No matching clips": "没有匹配的片段",
+  "Camera disconnected": "相机已断开",
+  "No cached clips": "暂无缓存片段",
+  "No clips yet": "暂无片段",
+  "720p preview. Connect the camera to share the original.": "720p 预览。连接相机后可分享原件。"
+ },
+ "PairingWizard.swift": {
+  "Approve on the camera": "在相机上批准",
+  "Open video link": "打开视频连接",
+  "Bluetooth scan": "蓝牙扫描",
+  "Camera prompt": "相机提示",
+  "Camera network": "相机网络",
+  "Video link": "视频连接",
+  "Wait here, we keep the Bluetooth link alive": "请在此等待，以保持蓝牙连接",
+  "Don't force-quit the app": "请勿强制退出应用",
+  "Waiting for the camera to join": "等待相机加入",
+  "Selected \\($0)": "已选择 \\($0)",
+  "Join your network": "加入你的网络",
+  "The camera joins \\(network), the same network as \\(host.thisDevice).": "相机将加入 \\(network)，与 \\(host.thisDevice) 接入同一网络。",
+  "No cameras yet": "暂无相机"
+ },
+ "StartupContentLayout.swift": {
+  "Pair camera": "配对相机",
+  "Connect camera": "连接相机"
+ },
+ "MonitorSettingsSupportModel.swift": {
+  "This phone couldn't save the report. Email \\(supportEmail) instead.": "本机无法保存报告，请改发邮件至 \\(supportEmail)。"
+ },
+ "MonitorSettingsTab.swift": {
+  "Connection state and link behavior.": "连接状态与连接设置。",
+  "Share this feed with devices on the same camera Wi-Fi.": "与相机 Wi-Fi 中的设备共享画面。",
+  "Behavior for live-view tools.": "实时取景工具设置。",
+  "Touch behavior and safety.": "触控与防误操作。",
+  "Live view buttons and chrome.": "取景按钮和界面。",
+  "Local cache and integrations.": "本地缓存和集成。",
+  "App-level behavior.": "应用设置。",
+  "Live": "实时",
+  "Share": "共享",
+  "Assist": "辅助",
+  "Touch": "触控",
+  "Visibility": "显示选项",
+  "Data": "数据",
+  "App": "应用",
+  "Connection": "相机连接",
+  "SHARE": "共享",
+  "Scopes & overlays": "示波器与叠加",
+  "Dials and safety": "转盘与防误触",
+  "Live view": "实时取景",
+  "Cache & accounts": "缓存与账号",
+  "App behavior": "应用设置"
+ }
+}
