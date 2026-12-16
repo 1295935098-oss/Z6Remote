@@ -60,7 +60,7 @@ struct Shoot: View {
                                 HStack {
                                     ForEach([true,false],id:\.self) { near in
                                         Button(near ? "近":"远") {
-                                            c.run { let r = await s.mfDrive(towardNear:near,pulses:UInt32(pulses)); c.note(String(describing:r)) }
+                                            c.run { let r = await s.mfDrive(towardNear:near,pulses:UInt32(pulses)); c.note(focusResult(r)) }
                                         }
                                     }
                                     Stepper("MF \(pulses)",value:$pulses,in:5...1000,step:5)

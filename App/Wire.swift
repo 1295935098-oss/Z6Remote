@@ -129,3 +129,34 @@ struct Cube {
         bytes = values.withUnsafeBytes { Data($0) }
     }
 }
+extension Setting {
+    func bracket(_ steps: Int) throws -> [Int64] {
+        let choices = options.sorted()
+        guard writable, steps > 0, let i = choices.firstIndex(of:current),
+              steps <= i, steps < choices.count-i else { throw Problem("曝光补偿可选档位不足，请减小跨度或先将补偿调到 0") }
+        return [choices[i-steps],current,choices[i+steps]]
+    }
+}
+
+struct LinkPolicy {
+    static let delays = [2,5,10]
+    static func matches(expected: String, actual: String) -> Bool {
+        !expected.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && expected == actual
+    }
+    static func recoverable(enabled: Bool, serial: String, recording: Bool, sequence: Bool, background: Bool) -> Bool {
+        enabled && matches(expected:serial,actual:serial) && !recording && !sequence && !background
+    }
+    static func advance(_ bytes: Int, offset: UInt64, total: UInt64) throws -> UInt64 {
+        guard bytes > 0, offset < total, UInt64(bytes) <= total-offset else { throw Problem("文件长度不匹配") }
+        return offset+UInt64(bytes)
+    }
+}
+struct ReleaseGate {
+    private var started: TimeInterval?
+    mutating func admit(_ time: TimeInterval, busy: Bool) -> Bool {
+        guard !busy else { return false }
+        if let t = started, time-t < 0.65 { return false }
+        started = time
+        return true
+    }
+}

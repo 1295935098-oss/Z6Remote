@@ -3,7 +3,7 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 concurrency:
-  group: ipa-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -23,6 +23,8 @@ jobs:
           dirname "$(find /tmp/z6tools -type f -name xcodegen | head -1)" >> "$GITHUB_PATH"
       - name: Prepare Xcode project
         run: bash build.sh prepare
+      - name: Check iOS modules
+        run: bash typecheck.sh
       - name: Build and verify
         run: bash build.sh archive
       - uses: actions/upload-artifact@v4

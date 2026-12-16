@@ -53,7 +53,12 @@ struct Root: View {
                 if rec { Task { await sound.start(c) } } else { sound.stop() }
             }
         }
-        .onChange(of:phase) { _,p in if p == .background { c.cancel() } }
+        .onChange(of:phase) { _,p in c.foreground = p != .background
+            if p == .background {
+                c.cancel()
+                if sound.active { sound.stop() }
+                if feed.active { feed.stop() }
+            } }
         .alert("核对机身配对码",isPresented:Binding(get:{ c.pin != nil },set:{ _ in })) {
             Button("一致") { c.confirm(true) }; Button("取消",role:.cancel) { c.confirm(false) }
         } message: { Text(c.pin ?? "") }
@@ -67,6 +72,8 @@ struct Connect: View {
                 if let s = c.session {
                     Section(s.identity.model) {
                         Text(s.identity.deviceVersion+" · "+s.transportKind.savedRecordLabel)
+                        Toggle("空闲断线时自动重连",isOn:$c.reconnect)
+                        Text("仅尝试恢复同一台机身。拍摄、录像或传输中断时请手动确认。").font(.caption)
                         Text("已报告 "+String(c.keys.count)+" 项属性").font(.caption)
                         ShareLink(item:c.report) { Label("导出兼容性报告",systemImage:"doc.text.magnifyingglass") }
                         Button("取得远程控制权") { c.run { try await s.holdRemoteMode() } }
@@ -109,6 +116,7 @@ struct Plan: View {
     @State var gap = 5
     @State var lock = false
     @State var shift = 0
+    @State var bracket = 3
     var body: some View {
         Form {
             if let s = c.session, s.operationPolicy.supportsOpenCapture {
@@ -131,6 +139,11 @@ struct Plan: View {
             if c.sequence.isEmpty {
                 Button("开始拍摄") { c.shoot(count,delay:delay,interval:gap,locked:lock,shift:shift) }.disabled(c.session == nil || c.busy || c.recording || !c.nativeRun.isEmpty)
             } else { Button("停止 · "+c.sequence,role:.destructive) { c.batch?.cancel() } }
+            Section("三张包围曝光") {
+                Stepper("上下各 \(bracket) 个机身档位",value:$bracket,in:1...9)
+                Text("使用当前倒计时和等待时间，拍摄后尝试恢复补偿。建议 A 模式。若断线请手动确认补偿。").font(.caption)
+                Button("开始包围拍摄") { c.shoot(3,delay:delay,interval:gap,locked:lock,bracket:bracket) }
+            }.disabled(c.session == nil || c.busy || c.recording || !c.sequence.isEmpty || !c.nativeRun.isEmpty)
             Toggle("自动接收新照片原件",isOn:$c.autoCopy).disabled(c.session == nil || c.busy)
                 .onChange(of:c.autoCopy) { _,on in c.known = nil; if on, let s = c.session { c.sync(s) } }
             Text("等待自动接收就绪提示后再拍摄。传输期间取景可能暂停。").font(.caption)

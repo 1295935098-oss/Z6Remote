@@ -74,12 +74,16 @@ extension Camera {
             try Task.checkCancellation()
             let req = try PTPPartialObjectRequest(objectHandle:file.id,offset:offset,maximumBytes:1024*1024,totalBytes:total,supportsExtendedReads:true)
             let bytes = try await s.getPartialObject(req)
-            guard bytes.count > 0, UInt64(bytes.count) <= total-offset else { throw Problem("文件长度不匹配") }
+            try Task.checkCancellation()
+            let next = try LinkPolicy.advance(bytes.count,offset:offset,total:total)
             try handle.write(contentsOf:bytes)
-            offset += UInt64(bytes.count)
+            offset = next
             progress = name+"  \(Int(Double(offset)/Double(total)*100))%"
         }
         try handle.close()
+        try Task.checkCancellation()
+        let actual = try fm.attributesOfItem(atPath:tmp.path)[.size] as? NSNumber
+        guard actual?.uint64Value == total else { throw Problem("落盘长度不一致") }
         try fm.moveItem(at:tmp,to:dest)
         scan(); lastShot = dest
         note("已保存 "+name)
@@ -102,6 +106,8 @@ struct Library: View {
     @State var limit = 40
     @State var selection = Set<UInt32>()
     @State var preview: URL?
+    @State var editing = false
+    @State var clip = folder
     @State var local = false
     @State var favorites = false
     @AppStorage("stars") var stars = ""
@@ -113,13 +119,25 @@ struct Library: View {
                 List(c.files.filter { !favorites || stars.contains("|"+$0.lastPathComponent+"|") },id:\.self) { url in
                     let key = "|"+url.lastPathComponent+"|"
                     HStack {
-                        Button(String(url.lastPathComponent.dropFirst(17))) { preview = url }
+                        Button {
+                            preview = url
+                        } label: {
+                            VStack(alignment:.leading) {
+                                Text(String(url.lastPathComponent.dropFirst(17)))
+                                Text(String(url.lastPathComponent.prefix(16))).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        }
                         Spacer()
                         Button { stars = stars.contains(key) ? stars.replacingOccurrences(of:key,with:"") : stars+key } label: { Image(systemName:stars.contains(key) ? "star.fill":"star") }
                         ShareLink(item:url)
-                        Button { c.export(url) } label: { Image(systemName:"photo.badge.plus") }
+                        if url.pathExtension.lowercased() != "wav" {
+                            Button { c.export(url) } label: { Image(systemName:"photo.badge.plus") }
+                        }
+                        if ["mov","mp4"].contains(url.pathExtension.lowercased()) {
+                            Button { clip = url; editing = true } label: { Image(systemName:"waveform.badge.plus") }
+                        }
                     }.buttonStyle(.borderless)
-                }.quickLookPreview($preview)
+                }.quickLookPreview($preview).sheet(isPresented:$editing) { ClipExport(video:clip) }
             } else if let s = c.session {
                 HStack {
                     Button("刷新") { selection = []; c.browse(limit) }

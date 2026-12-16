@@ -20,7 +20,7 @@ swift Icon.swift
 xcodegen generate
 fi
 if [[ ${1:-all} == prepare ]]; then exit 0; fi
-xcodebuild -scheme Z6Remote -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_COMPILATION_MODE=incremental -quiet build
+xcodebuild -scheme Z6Remote -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_COMPILATION_MODE=wholemodule SWIFT_OPTIMIZATION_LEVEL=-Osize COMPILER_INDEX_STORE_ENABLE=NO build
 mkdir -p Payload
 ditto build/Build/Products/Release-iphoneos/Z6Remote.app Payload/Z6Remote.app
 plutil -lint Payload/Z6Remote.app/Info.plist
