@@ -1,0 +1,222 @@
+import SwiftUI
+import OpenCineNikon
+import ImageCaptureCore
+
+@MainActor final class Camera: ObservableObject {
+    @Published var host = UserDefaults.standard.string(forKey:"host") ?? "192.168.1.1"
+    @Published var pairing = !UserDefaults.standard.bool(forKey:"paired")
+    @Published var pin: String?
+    private var confirmation: CheckedContinuation<Bool,Never>?
+    @Published var session: NativeCameraSession?
+    @Published var busy = false
+    @Published var message = "请连接相机"
+    @Published var history = [String]()
+    @Published var frame: UIImage?
+    @Published var live = false
+    @Published var recording = false
+    @Published var meters = ""
+    @Published var settings = [UInt32:Setting]()
+    @Published var keys = [UInt32]()
+    @Published var failed = [UInt32:String]()
+    @Published var sequence = ""
+    @Published var autoCopy = false
+    @Published var cards = [CardFile]()
+    @Published var progress = ""
+    @Published var files = [URL]()
+    @Published var lastShot: URL?
+    var known: Set<UInt32>?
+    var sensor: (Int,Int)?
+    var pump: Task<Void,Never>?
+    var job: Task<Void,Never>?
+    var batch: Task<Void,Never>?
+    var event: Task<Void,Never>?
+    var usb = USBCameraDeviceBrowser.shared
+    func note(_ s: String) {
+        message = s
+        history.insert(Date().formatted(date:.omitted,time:.standard)+"  "+s,at:0)
+        history = Array(history.prefix(80))
+    }
+    func confirm(_ ok: Bool) {
+        pin = nil
+        confirmation?.resume(returning:ok)
+        confirmation = nil
+    }
+    func ask(_ code: String?) async -> Bool {
+        await withCheckedContinuation { c in
+            confirmation = c
+            pin = code ?? "请查看机身配对提示"
+        }
+    }
+    func run(_ body: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        job = Task {
+            defer { busy = false; progress = "" }
+            do { try await body() }
+            catch is CancellationError { note("操作已取消") }
+            catch { note(error.localizedDescription) }
+        }
+    }
+    func connect(_ wired: Bool) {
+        run { [self] in
+            var link: NativeCameraSession
+            if wired {
+                note("正在寻找 USB 相机，请允许访问")
+                usb.start()
+                for _ in 0..<100 {
+                    if !usb.attachedCameras().isEmpty || usb.isControlAuthorizationDenied { break }
+                    try await Task.sleep(for:.milliseconds(200))
+                }
+                guard let cam = usb.attachedCameras().first, let d = usb.device(forHostKey:cam.ip) else {
+                    throw Problem(usb.isControlAuthorizationDenied ? "请在系统设置中允许相机控制" : "未发现相机。检查数据线及 USB 的 MTP/PTP 模式")
+                }
+                let t = USBCameraTransport(device:d)
+                do {
+                    try await t.open()
+                    link = try await NativeCameraSession.establish(transport:t,host:cam.ip,cameraName:cam.name,requestPairing:false)
+                } catch { t.close(); throw error }
+            } else {
+                note("正在连接 "+host)
+                let defaults = UserDefaults.standard
+                var uuid = UUID().uuid
+                let guid = defaults.data(forKey:"guid") ?? withUnsafeBytes(of:&uuid) { Data($0) }
+                defaults.set(guid,forKey:"guid")
+                link = try await NativeCameraSession.establish(host:host,guid:guid,friendlyName:"Z6Remote",requestPairing:pairing,onPairingChallenge:{ [weak self] c in
+                    await self?.ask(c.pin) ?? false
+                })
+                defaults.set(host,forKey:"host")
+                defaults.set(true,forKey:"paired")
+                pairing = false
+            }
+            guard !Task.isCancelled else { link.close(); return }
+            session = link
+            keys = Array(Set(link.propertiesSupported.map { UInt32($0) }).union(link.vendorPropertiesSupported)).sorted()
+            note(link.identity.model+"  "+link.identity.deviceVersion+" · 已连接")
+            event = Task {
+                do { while !Task.isCancelled { _ = try await link.nextEvent() } }
+                catch { if session === link && !Task.isCancelled { note("事件通道中断，请检查连接") } }
+            }
+            startPump(link)
+            await read(link,Array(preferred.prefix(12)))
+        }
+    }
+    func cancel() { confirm(false); job?.cancel(); batch?.cancel() }
+    func disconnect() {
+        guard let s = session else { return }
+        cancel()
+        pump?.cancel(); event?.cancel()
+        session = nil
+        frame = nil; live = false; recording = false
+        sensor = nil; settings = [:]; keys = []; failed = [:]; cards = []; known = nil
+        meters = ""; autoCopy = false
+        Task { await s.shutdown() }
+        note("连接已结束，请在机身确认录制状态")
+    }
+    func startPump(_ s: NativeCameraSession) {
+        pump = Task {
+            var errors = 0
+            var check = Date()
+            while !Task.isCancelled && session === s {
+                do {
+                    if !busy && live {
+                        let f = try await s.liveViewFrame()
+                        guard session === s, live else { continue }
+                        frame = UIImage(data:f.jpeg)
+                        if let af = f.focus { sensor = (af.coordinateWidth,af.coordinateHeight) }
+                        if let rec = f.isRecording { recording = rec }
+                        meters = [f.level.map { String(format:"倾角 %.1f°",$0.roll) }, f.sound.map { "L \($0.currentLeft)  R \($0.currentRight)" }, f.remainingRecordTime.map { "剩余 \($0.components.seconds)s" }].compactMap { $0 }.joined(separator:"   ")
+                        errors = 0
+                    }
+                    if !busy && Date() >= check {
+                        check = Date().addingTimeInterval(autoCopy ? 3 : 8)
+                        _ = await s.pollDeviceEvents()
+                        if autoCopy && !busy && !recording && session === s { sync(s) }
+                        if !live { try await s.sendKeepAlive() }
+                    }
+                } catch {
+                    errors += 1
+                    if errors >= 5 && session === s {
+                        live = false; frame = nil
+                        note("取景或连接中断 · "+error.localizedDescription)
+                        if NativeCameraSession.isLinkFailure(error) { disconnect(); return }
+                        errors = 0
+                    }
+                }
+                try? await Task.sleep(for:.milliseconds(live && !busy && errors == 0 ? 25 : 180))
+            }
+        }
+    }
+    func toggleLive() {
+        guard let s = session else { return }
+        run { [self] in
+            if live { live = false; await s.stopLiveView(); frame = nil; meters = "" }
+            else { try await s.startLiveView(); live = true; note("即时取景") }
+        }
+    }
+    func movie() {
+        guard let s = session else { return }
+        run { [self] in
+            if recording { try await s.stopRecording(); recording = false; note("已请求停止录像") }
+            else { try await s.startRecording(); recording = true; note("已请求开始录像") }
+        }
+    }
+    func focus(_ p: CGPoint? = nil) {
+        guard let s = session else { return }
+        run { [self] in
+            if let p {
+                guard let (w,h) = sensor, w > 0, h > 0 else { throw Problem("当前帧没有对焦坐标，请使用 AF") }
+                try await s.changeAfArea(x:UInt32(max(0,min(w-1,Int(p.x*CGFloat(w))))),y:UInt32(max(0,min(h-1,Int(p.y*CGFloat(h))))))
+            }
+            try await s.afDrive()
+        }
+    }
+    func shoot(_ count: Int = 1, delay: Int = 0, interval: Int = 3, locked: Bool = false, shift: Int = 0) {
+        guard let s = session, sequence.isEmpty else { return }
+        sequence = "准备拍摄"
+        batch = Task {
+            defer { sequence = "" }
+            do {
+                for i in 0..<count {
+                    for t in (0..<(i == 0 ? delay : interval)).reversed() {
+                        sequence = "\(i+1)/\(count) · \(t+1)s"
+                        try await Task.sleep(for:.seconds(1))
+                    }
+                    while busy { try await Task.sleep(for:.milliseconds(150)) }
+                    try Task.checkCancellation()
+                    guard session === s, !recording else { throw Problem("拍摄中断") }
+                    sequence = "曝光 \(i+1)/\(count)"
+                    if i > 0 && shift != 0 {
+                        let result = await s.mfDrive(towardNear:shift < 0,pulses:UInt32(abs(shift)))
+                        note(String(describing:result))
+                        try await Task.sleep(for:.milliseconds(400))
+                    }
+                    try await s.initiateStillCapture(preserveFocus:locked || shift != 0)
+                    note("快门请求已接受 \(i+1)/\(count)")
+                }
+            } catch is CancellationError { note("已停止计划") }
+            catch { note(error.localizedDescription) }
+        }
+    }
+    func read(_ s: NativeCameraSession, _ ids: [UInt32]) async {
+        for k in ids {
+            guard session === s, !Task.isCancelled else { return }
+            do {
+                let x = try await s.z6Descriptor(k)
+                guard session === s else { return }
+                settings[k] = try Setting(k,x)
+                failed[k] = nil
+            } catch { failed[k] = error.localizedDescription; settings[k] = nil }
+        }
+    }
+    func write(_ item: Setting, _ value: Int64) {
+        guard let s = session else { return }
+        run { [self] in
+            let fresh = try Setting(item.id,try await s.z6Descriptor(item.id))
+            try await s.z6Set(item.id,bytes:fresh.encode(value))
+            try await Task.sleep(for:.milliseconds(180))
+            await read(s,[item.id])
+            note(settings[item.id]?.current == value ? "机身已确认修改" : "读回值不一致，请检查机身")
+        }
+    }
+}
+
