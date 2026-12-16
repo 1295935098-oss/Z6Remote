@@ -65,3 +65,32 @@ struct Setting: Identifiable {
     }
 }
 
+
+struct Cube {
+    var id = UUID()
+    let size: Int
+    let bytes: Data
+    init(_ text: String) throws {
+        var n = 0
+        var values = [Float]()
+        let error = Problem("需要 2～65 阶、标准 0…1 输入域的 3D .cube 文件")
+        for row in text.split(whereSeparator:\.isNewline) {
+            let fields = row.prefix(while:{ $0 != "#" }).split(whereSeparator:\.isWhitespace)
+            guard let token = fields.first,token != "TITLE" else { continue }
+            if token == "LUT_3D_SIZE", fields.count == 2, let dim = Int(fields[1]), (2...65).contains(dim), n == 0 { n = dim; continue }
+            if token == "DOMAIN_MIN" || token == "DOMAIN_MAX" {
+                guard fields.count == 4, fields.dropFirst().allSatisfy({ Float($0) == (token == "DOMAIN_MIN" ? 0 : 1) }) else { throw error }
+                continue
+            }
+            guard fields.count == 3, values.count < 4*n*n*n else { throw error }
+            for field in fields {
+                guard let v = Float(field), v.isFinite else { throw error }
+                values.append(v)
+            }
+            values.append(1)
+        }
+        guard n > 0, values.count == n*n*n*4 else { throw error }
+        size = n
+        bytes = values.withUnsafeBytes { Data($0) }
+    }
+}

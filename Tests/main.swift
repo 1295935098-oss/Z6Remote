@@ -14,3 +14,10 @@ locked[6] = 0
 let ro = try Setting(0x1d005,locked)
 precondition((try? ro.encode(2)) == nil)
 print("Descriptor tests passed")
+
+let identity = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1"
+let lut = try Cube(identity)
+precondition(lut.bytes.count == 128)
+precondition((try? Cube(identity + "\n1 1 1")) == nil)
+precondition((try? Cube("LUT_3D_SIZE 65\nNaN 0 0")) == nil)
+print("LUT tests passed")

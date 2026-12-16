@@ -18,6 +18,8 @@ import ImageCaptureCore
     @Published var settings = [UInt32:Setting]()
     @Published var keys = [UInt32]()
     @Published var failed = [UInt32:String]()
+    @Published var bulb = false
+    @Published var boxes = [CGRect]()
     @Published var sequence = ""
     @Published var autoCopy = false
     @Published var cards = [CardFile]()
@@ -122,7 +124,14 @@ import ImageCaptureCore
                         let f = try await s.liveViewFrame()
                         guard session === s, live else { continue }
                         frame = UIImage(data:f.jpeg)
-                        if let af = f.focus { sensor = (af.coordinateWidth,af.coordinateHeight) }
+                        sensor = nil; boxes = []
+                        if let af = f.focus, af.coordinateWidth > 0, af.coordinateHeight > 0 {
+                            sensor = (af.coordinateWidth,af.coordinateHeight)
+                            let w = CGFloat(af.coordinateWidth), h = CGFloat(af.coordinateHeight)
+                            boxes = af.boxes.prefix(12).map { b in
+                                CGRect(x:CGFloat(b.centerX-b.width/2)/w,y:CGFloat(b.centerY-b.height/2)/h,width:CGFloat(b.width)/w,height:CGFloat(b.height)/h)
+                            }
+                        }
                         if let rec = f.isRecording { recording = rec }
                         meters = [f.level.map { String(format:"倾角 %.1f°",$0.roll) }, f.sound.map { "L \($0.currentLeft)  R \($0.currentRight)" }, f.remainingRecordTime.map { "剩余 \($0.components.seconds)s" }].compactMap { $0 }.joined(separator:"   ")
                         errors = 0
@@ -138,7 +147,7 @@ import ImageCaptureCore
                     if errors >= 5 && session === s {
                         live = false; frame = nil
                         note("取景或连接中断 · "+error.localizedDescription)
-                        if NativeCameraSession.isLinkFailure(error) { disconnect(); return }
+                        if NativeCameraSessionError.isLinkFailure(error) { disconnect(); return }
                         errors = 0
                     }
                 }
@@ -174,7 +183,7 @@ import ImageCaptureCore
         guard let s = session, sequence.isEmpty else { return }
         sequence = "准备拍摄"
         batch = Task {
-            defer { sequence = "" }
+            defer { sequence = ""; bulb = false }
             do {
                 for i in 0..<count {
                     for t in (0..<(i == 0 ? delay : interval)).reversed() {
@@ -187,13 +196,24 @@ import ImageCaptureCore
                     sequence = "曝光 \(i+1)/\(count)"
                     if i > 0 && shift != 0 {
                         let result = await s.mfDrive(towardNear:shift < 0,pulses:UInt32(abs(shift)))
-                        note(String(describing:result))
+                        guard result == .complete else { throw Problem("对焦移动停止 · "+String(describing:result)) }
                         try await Task.sleep(for:.milliseconds(400))
                     }
                     try await s.initiateStillCapture(preserveFocus:locked || shift != 0)
-                    note("快门请求已接受 \(i+1)/\(count)")
+                    var done = false
+                    while !done {
+                        try await Task.sleep(for:.milliseconds(220))
+                        switch try await s.pollStillReleaseReadiness() {
+                        case .complete: done = true; bulb = false
+                        case .inProgress: break
+                        case .openShutterInProgress: bulb = true; sequence = "长曝光中"
+                        case .failed(let e): throw Problem("机身拒绝拍照 · "+String(describing:e))
+                        @unknown default: throw Problem("未知快门状态")
+                        }
+                    }
+                    note("拍摄完成 \(i+1)/\(count)")
                 }
-            } catch is CancellationError { note("已停止计划") }
+            } catch is CancellationError { if bulb { Task { try? await s.terminateStillCapture() } }; note("已停止计划，请确认机身快门状态") }
             catch { note(error.localizedDescription) }
         }
     }

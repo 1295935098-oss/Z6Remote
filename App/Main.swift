@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import OpenCineNikon
 
 @main struct RemoteApp: App {
@@ -104,11 +105,26 @@ struct Plan: View {
 }
 struct Shoot: View {
     @EnvironmentObject var c: Camera
+    @State var sample: UIImage?
+    @State var photo: PhotosPickerItem?
     @State var pulses = 50
     var body: some View {
         VStack {
-            if let img = c.frame { Image(uiImage:img).resizable().scaledToFit() }
+            if let img = c.frame ?? sample {
+                Monitor(source:img,interactive:c.frame != nil)
+                if c.frame == nil { Button("本地预览 · 退出") { sample = nil } }
+            }
             else { ContentUnavailableView("即时取景",systemImage:"camera.aperture",description:Text("请先连接相机并开启取景")) }
+            if c.frame == nil && sample == nil {
+                PhotosPicker("用照片试用监看工具",selection:$photo,matching:.images)
+                    .onChange(of:photo) { _,p in Task {
+                        if let bytes = try? await p?.loadTransferable(type:Data.self), let img = UIImage(data:bytes) {
+                            sample = await img.byPreparingThumbnail(ofSize:CGSize(width:1920,height:1920)) ?? img
+                        }
+                        photo = nil
+                    } }
+            }
+            if !c.sequence.isEmpty { Button("停止 · "+c.sequence) { c.batch?.cancel() }.tint(.orange) }
             Text(c.meters).font(.caption.monospacedDigit())
             if let s = c.session {
                 HStack {
