@@ -3,16 +3,20 @@ import PhotosUI
 import OpenCineNikon
 
 @main struct RemoteApp: App {
+    @StateObject var sound = Sound()
+    @StateObject var feed = ExternalFeed()
     @StateObject var camera = Camera()
     var body: some Scene {
         WindowGroup {
-            Root().environmentObject(camera).preferredColorScheme(.dark).tint(Color(red:0.32,green:0.89,blue:0.77))
+            Root().environmentObject(camera).environmentObject(feed).environmentObject(sound).preferredColorScheme(.dark).tint(Color(red:0.32,green:0.89,blue:0.77))
         }
     }
 }
 struct Root: View {
     @EnvironmentObject var c: Camera
     @Environment(\.scenePhase) var phase
+    @EnvironmentObject var sound: Sound
+    @EnvironmentObject var feed: ExternalFeed
     @State var tab = 0
     var body: some View {
         VStack(spacing:0) {
@@ -20,6 +24,8 @@ struct Root: View {
                 Circle().fill(c.session == nil ? Color.gray : .mint).frame(width:8)
                 Text(c.progress.isEmpty ? c.message : c.progress).font(.caption).lineLimit(2)
                 Spacer()
+                if feed.saving { Button("MOV ■") { feed.record(false) }.tint(.orange) }
+                if sound.active { Button("WAV ■") { sound.stop() }.tint(.orange) }
                 if c.busy { ProgressView(); Button("取消") { c.cancel() } }
                 if c.recording { Button("● 停录") { c.movie() }.foregroundStyle(.red) }
             }.padding(12)
@@ -32,6 +38,16 @@ struct Root: View {
             }
         }
         .onChange(of:c.session != nil) { _,ok in tab = ok ? 1 : 0; UIApplication.shared.isIdleTimerDisabled = ok }
+        .onChange(of:feed.active) { _,ok in
+            if ok { tab = 1 }
+            UIApplication.shared.isIdleTimerDisabled = ok || c.session != nil
+        }
+        .onChange(of:c.recording) { _,rec in
+            if feed.active && feed.paired { feed.record(rec) }
+            if sound.follows && rec != sound.active {
+                if rec { Task { await sound.start(c) } } else { sound.stop() }
+            }
+        }
         .onChange(of:phase) { _,p in if p == .background { c.cancel() } }
         .alert("核对机身配对码",isPresented:Binding(get:{ c.pin != nil },set:{ _ in })) {
             Button("一致") { c.confirm(true) }; Button("取消",role:.cancel) { c.confirm(false) }
@@ -62,6 +78,7 @@ struct Connect: View {
                         Button("查找并连接 USB 相机") { c.connect(true) }
                     }.disabled(c.busy)
                 }
+                SourcesPanel()
                 Section("本次操作记录") {
                     ShareLink(item:c.history.joined(separator:"\n")) { Label("导出记录",systemImage:"square.and.arrow.up") }
                     ForEach(Array(c.history.enumerated()),id:\.offset) { e in Text(e.element).font(.caption.monospaced()) }
@@ -105,17 +122,19 @@ struct Plan: View {
 }
 struct Shoot: View {
     @EnvironmentObject var c: Camera
+    @EnvironmentObject var feed: ExternalFeed
     @State var sample: UIImage?
     @State var photo: PhotosPickerItem?
     @State var pulses = 50
     var body: some View {
         VStack {
-            if let img = c.frame ?? sample {
-                Monitor(source:img,interactive:c.frame != nil)
-                if c.frame == nil { Button("本地预览 · 退出") { sample = nil } }
+            if let img = feed.image ?? c.frame ?? sample {
+                Monitor(source:img,interactive:c.frame != nil && feed.image == nil)
+                if feed.active { Button(feed.saving ? "停止录制 MOV" : "录制采集卡 MOV") { feed.record(!feed.saving) } }
+                else if c.frame == nil { Button("本地预览 · 退出") { sample = nil } }
             }
             else { ContentUnavailableView("即时取景",systemImage:"camera.aperture",description:Text("请先连接相机并开启取景")) }
-            if c.frame == nil && sample == nil {
+            if !feed.active && c.frame == nil && sample == nil {
                 PhotosPicker("用照片试用监看工具",selection:$photo,matching:.images)
                     .onChange(of:photo) { _,p in Task {
                         if let bytes = try? await p?.loadTransferable(type:Data.self), let img = UIImage(data:bytes) {

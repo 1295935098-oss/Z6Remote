@@ -95,7 +95,14 @@ import ImageCaptureCore
             keys = Array(Set(link.propertiesSupported.map { UInt32($0) }).union(link.vendorPropertiesSupported)).sorted()
             note(link.identity.model+"  "+link.identity.deviceVersion+" · 已连接")
             event = Task {
-                do { while !Task.isCancelled { _ = try await link.nextEvent() } }
+                do {
+                    while !Task.isCancelled {
+                        do {
+                            let e = try await link.nextEvent()
+                            if session === link { receive(e) }
+                        } catch NativeCameraSessionError.timeout(_) { continue }
+                    }
+                }
                 catch { if session === link && !Task.isCancelled { note("事件通道中断，请检查连接") } }
             }
             startPump(link)
@@ -105,19 +112,31 @@ import ImageCaptureCore
     func cancel() { confirm(false); job?.cancel(); batch?.cancel() }
     func disconnect() {
         guard let s = session else { return }
+        dirty = []
         cancel()
         pump?.cancel(); event?.cancel()
         session = nil
         frame = nil; live = false; recording = false
         sensor = nil; settings = [:]; keys = []; failed = [:]; cards = []; known = nil
         meters = ""; autoCopy = false
-        Task { await s.shutdown() }
+        Task { if s.holdsRemoteMode { try? await s.changeCameraMode(remote:false) }; await s.shutdown() }
         note("连接已结束，请在机身确认录制状态")
+    }
+    private var dirty = Set<UInt32>()
+    func receive(_ e: PTPEvent) {
+        switch e.eventCode {
+        case .movieRecordStarted: recording = true
+        case .movieRecordComplete: recording = false
+        case .movieRecordInterrupted: recording = false; note("机身中断了视频录制")
+        case .devicePropChanged:
+            if let k = e.parameters.first, settings[k] != nil { dirty.insert(k) }
+        default: break
+        }
     }
     func startPump(_ s: NativeCameraSession) {
         pump = Task {
             var errors = 0
-            var check = Date()
+            var check = Date(), copy = Date()
             while !Task.isCancelled && session === s {
                 do {
                     if !busy && live {
@@ -137,9 +156,18 @@ import ImageCaptureCore
                         errors = 0
                     }
                     if !busy && Date() >= check {
-                        check = Date().addingTimeInterval(autoCopy ? 3 : 8)
-                        _ = await s.pollDeviceEvents()
-                        if autoCopy && !busy && !recording && session === s { sync(s) }
+                        check = Date().addingTimeInterval(1.5)
+                        let events = await s.pollDeviceEvents()
+                        guard session === s else { return }
+                        for e in events { receive(e) }
+                        if !dirty.isEmpty && !busy {
+                            let list = Array(dirty.prefix(4)); dirty.subtract(list)
+                            await read(s,list)
+                        }
+                        if autoCopy && !busy && !recording && session === s && Date() >= copy && !bulb {
+                            copy = Date().addingTimeInterval(3)
+                            sync(s)
+                        }
                         if !live { try await s.sendKeepAlive() }
                     }
                 } catch {
