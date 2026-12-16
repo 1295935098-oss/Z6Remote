@@ -18,6 +18,7 @@ import ImageCaptureCore
     @Published var settings = [UInt32:Setting]()
     @Published var keys = [UInt32]()
     @Published var failed = [UInt32:String]()
+    @Published var nativeRun = ""
     @Published var bulb = false
     @Published var boxes = [CGRect]()
     @Published var sequence = ""
@@ -112,6 +113,7 @@ import ImageCaptureCore
     func cancel() { confirm(false); job?.cancel(); batch?.cancel() }
     func disconnect() {
         guard let s = session else { return }
+        nativeRun = ""
         dirty = []
         cancel()
         pump?.cancel(); event?.cancel()
@@ -124,6 +126,10 @@ import ImageCaptureCore
     }
     private var dirty = Set<UInt32>()
     func receive(_ e: PTPEvent) {
+        if let finish = e.openCaptureCompletion {
+            nativeRun = ""
+            note("机身计划结束 · "+String(describing:finish.endFactor))
+        }
         switch e.eventCode {
         case .movieRecordStarted: recording = true
         case .movieRecordComplete: recording = false
@@ -190,6 +196,20 @@ import ImageCaptureCore
             else { try await s.startLiveView(); live = true; note("即时取景") }
         }
     }
+    func native(_ mode: NikonOpenCaptureSort?) {
+        guard let s = session else { return }
+        run { [self] in
+            if let mode {
+                _ = try await s.startOpenCapture(mode)
+                nativeRun = mode == .focusShift ? "机身焦距变化" : "机身间隔"
+                note(nativeRun+"已启动")
+            } else {
+                try await s.stopOpenCapture()
+                nativeRun = ""
+                note("已请求机身停止")
+            }
+        }
+    }
     func movie() {
         guard let s = session else { return }
         run { [self] in
@@ -208,7 +228,7 @@ import ImageCaptureCore
         }
     }
     func shoot(_ count: Int = 1, delay: Int = 0, interval: Int = 3, locked: Bool = false, shift: Int = 0) {
-        guard let s = session, sequence.isEmpty else { return }
+        guard let s = session, sequence.isEmpty, nativeRun.isEmpty else { return }
         sequence = "准备拍摄"
         batch = Task {
             defer { sequence = ""; bulb = false }
@@ -269,3 +289,18 @@ import ImageCaptureCore
     }
 }
 
+
+extension Camera {
+    var report: String {
+        guard let s = session else { return "" }
+        let ids = Set(keys).union(settings.keys).union(failed.keys)
+        var lines = ["Z6Remote 0.1 · "+s.identity.model+" · "+s.identity.deviceVersion+" · "+s.transportKind.savedRecordLabel, "ID\t项目\t读取状态\t候选数"]
+        for k in ids.sorted() {
+            let code = String(format:"%04X",k)
+            let x = settings[k]
+            let status = x.map { $0.writable ? "可写":"只读" } ?? (failed[k] == nil ? "未读取":"读取失败")
+            lines.append([code,titleFor(k),status,String(x?.options.count ?? 0)].joined(separator:"\t"))
+        }
+        return lines.joined(separator:"\n")
+    }
+}

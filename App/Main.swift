@@ -67,13 +67,15 @@ struct Connect: View {
                 if let s = c.session {
                     Section(s.identity.model) {
                         Text(s.identity.deviceVersion+" · "+s.transportKind.savedRecordLabel)
+                        Text("已报告 "+String(c.keys.count)+" 项属性").font(.caption)
+                        ShareLink(item:c.report) { Label("导出兼容性报告",systemImage:"doc.text.magnifyingglass") }
                         Button("取得远程控制权") { c.run { try await s.holdRemoteMode() } }
                         Button("交还机身控制权") { c.run { try await s.changeCameraMode(remote:false) } }
                         Button("断开连接",role:.destructive) { c.disconnect() }.disabled(c.recording)
                     }
                 } else {
                     Section("无线 · PTP/IP") {
-                        Text("关闭其他遥控软件，连接机身热点或与相机加入同一局域网。请按实际地址填写。")
+                        Text("退出其他遥控软件。在机身网络菜单打开「连接到计算机 → 网络设定 → 创建配置文件 → 直接连接到计算机」。在系统 Wi-Fi 中加入机身热点，回到这里核对配对码。已有配置请关闭首次配对。")
                         Scan()
                         TextField("相机 IP",text:$c.host).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                         Toggle("首次配对",isOn:$c.pairing)
@@ -109,6 +111,15 @@ struct Plan: View {
     @State var shift = 0
     var body: some View {
         Form {
+            if let s = c.session, s.operationPolicy.supportsOpenCapture {
+                Section("在机身运行") {
+                    Text("请先在机身设定张数、间隔、步长等。断开连接后，机身计划可能继续。").font(.caption)
+                    if c.nativeRun.isEmpty {
+                        Button("启动机身间隔拍摄") { c.native(.intervalTimer) }
+                        Button("启动机身焦距变化拍摄") { c.native(.focusShift) }
+                    } else { Button("停止"+c.nativeRun,role:.destructive) { c.native(nil) } }
+                }.disabled(c.busy || !c.sequence.isEmpty || c.recording)
+            }
             Section("定时与间隔 · 保持应用在前台") {
                 Stepper("拍摄 \(count) 张",value:$count,in:1...9999)
                 Stepper("倒计时 \(delay) 秒",value:$delay,in:0...600)
@@ -118,7 +129,7 @@ struct Plan: View {
                 Text("0 不移动，负数向近处。焦点堆栈请先在机身切到手动对焦。").font(.caption)
             }.disabled(!c.sequence.isEmpty)
             if c.sequence.isEmpty {
-                Button("开始拍摄") { c.shoot(count,delay:delay,interval:gap,locked:lock,shift:shift) }.disabled(c.session == nil || c.busy || c.recording)
+                Button("开始拍摄") { c.shoot(count,delay:delay,interval:gap,locked:lock,shift:shift) }.disabled(c.session == nil || c.busy || c.recording || !c.nativeRun.isEmpty)
             } else { Button("停止 · "+c.sequence,role:.destructive) { c.batch?.cancel() } }
             Toggle("自动接收新照片原件",isOn:$c.autoCopy).disabled(c.session == nil || c.busy)
                 .onChange(of:c.autoCopy) { _,on in c.known = nil; if on, let s = c.session { c.sync(s) } }

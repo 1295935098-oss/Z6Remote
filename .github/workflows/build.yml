@@ -3,7 +3,7 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 concurrency:
-  group: z6-${{ github.ref }}
+  group: ipa-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -11,11 +11,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Build and verify
+      - name: Test property and color parsers
         run: |
-          export HOMEBREW_NO_AUTO_UPDATE=1
-          brew install xcodegen
-          bash build.sh
+          swiftc App/Wire.swift Tests/main.swift -o /tmp/check-wire
+          /tmp/check-wire
+      - name: Get pinned XcodeGen
+        run: |
+          curl --max-time 90 -fLsS --retry 2 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip' | shasum -a 256 -c -
+          unzip -q /tmp/xcodegen.zip -d /tmp/z6tools
+          dirname "$(find /tmp/z6tools -type f -name xcodegen | head -1)" >> "$GITHUB_PATH"
+      - name: Prepare Xcode project
+        run: bash build.sh prepare
+      - name: Build and verify
+        run: bash build.sh archive
       - uses: actions/upload-artifact@v4
         with:
           name: Z6Remote-unsigned
