@@ -1,0 +1,47 @@
+name: OpenZCine Chinese
+on:
+  push:
+    branches: [openzcine-zh]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: erik-sutton95/OpenZCine
+          ref: a6bff5cc2cff6ca3680635d33bea22c345a0d30c
+          path: OpenZCine
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: erik-sutton95/OpenCine
+          ref: 936570cc38416701be5669f7d33c838b574d478f
+          path: OpenCine
+          persist-credentials: false
+      - name: Prepare localization
+        run: |
+          echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
+          python3 localize.py
+      - name: Build iPhone and iPad
+        run: |
+          xcodebuild -version
+          bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenZCine-ZH-unsigned
+          path: OpenZCine-ZH.ipa
+          if-no-files-found: error
+      - name: Verify on simulator
+        if: hashFiles('smoke.sh') != ''
+        run: bash smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('smoke.sh') != ''
+        with:
+          name: Chinese-UI
+          path: previews
+
