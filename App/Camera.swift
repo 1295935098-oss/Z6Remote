@@ -260,6 +260,7 @@ import ImageCaptureCore
         guard let s = session else { return }
         run { [self] in
             let fresh = try Setting(item.id,try await s.z6Descriptor(item.id))
+            guard item.strings == fresh.strings else { throw Problem("候选值已变化，请重新读取") }
             try await s.z6Set(item.id,bytes:fresh.encode(value))
             try await Task.sleep(for:.milliseconds(180))
             await read(s,[item.id])

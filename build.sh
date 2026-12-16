@@ -15,6 +15,7 @@ if ! grep -q z6Descriptor "$target"; then
   printf '\n' >> "$target"
   cat Bridge.swift >> "$target"
 fi
+swift Icon.swift
 xcodegen generate
 xcodebuild -scheme Z6Remote -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
 mkdir -p Payload

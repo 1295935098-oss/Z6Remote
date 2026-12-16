@@ -24,6 +24,7 @@ struct Setting: Identifiable {
     var writable: Bool
     let width: Int
     let current: Int64
+    var strings = [String]()
     var options = [Int64]()
     var range: (Int64,Int64,Int64)?
     var hex: String { String(format:"%04X", id) }
@@ -33,6 +34,33 @@ struct Setting: Identifiable {
         let n = key > 65535 || (data.count >= 4 && data.dropFirst(2).prefix(2).allSatisfy { $0 == 0 }) ? 4 : 2
         guard try r.number(n) == Int64(key) else { throw Problem("属性编号不匹配") }
         let type = try r.number(2)
+        if type == 65535 {
+            width = 0
+            func string(_ stream: inout Reader) throws -> String {
+                let count = try stream.number(1)
+                var units = [UInt16]()
+                for _ in 0..<count { units.append(UInt16(try stream.number(2))) }
+                if count > 0 {
+                    guard units.last == 0 else { throw Problem("无效字符串") }
+                    units.removeLast()
+                }
+                return String(decoding:units,as:UTF16.self)
+            }
+            writable = try r.number(1) == 1
+            _ = try string(&r)
+            let active = try string(&r)
+            let form = try r.number(1)
+            if form == 2 {
+                let count = try r.number(2)
+                for _ in 0..<count { strings.append(try string(&r)) }
+            }
+            guard r.i == data.count else { throw Problem("未知文本选项") }
+            options = strings.indices.map { Int64($0) }
+            if !strings.contains(active) { strings.append(active) }
+            current = Int64(strings.firstIndex(of:active) ?? 0)
+            writable = writable && !options.isEmpty && key == 0x5003
+            return
+        }
         guard (1...8).contains(type) else { throw Problem("非整数属性，仅在机身调整") }
         let w = 1 << Int((type-1)/2)
         width = w
@@ -61,6 +89,13 @@ struct Setting: Identifiable {
         if let (a,b,s) = range {
             guard v >= a, v <= b, (v-a)%s == 0 else { throw Problem("超出范围或步长不符") }
         } else if !options.contains(v) { throw Problem("不在机身选项中") }
+        if width == 0 {
+            let units = Array(strings[Int(v)].utf16)
+            guard units.count <= 254 else { throw Problem("文本太长") }
+            var bytes = Data([UInt8(units.count+1)])
+            for u in units+[0] { bytes.append(UInt8(truncatingIfNeeded:u)); bytes.append(UInt8(u >> 8)) }
+            return bytes
+        }
         return Data((0..<width).map { UInt8(truncatingIfNeeded: v >> ($0*8)) })
     }
 }

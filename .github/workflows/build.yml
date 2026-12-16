@@ -3,7 +3,7 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 concurrency:
-  group: intel-${{ github.ref }}
+  group: z6-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -22,3 +22,11 @@ jobs:
           path: Z6Remote.ipa
           if-no-files-found: error
 
+      - name: Launch on iPhone and iPad simulators
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[smoke]')
+        run: bash smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[smoke]'))
+        with:
+          name: screens
+          path: previews/*.png

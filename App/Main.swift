@@ -37,6 +37,11 @@ struct Root: View {
                 Library().tabItem { Label("图库",systemImage:"photo.stack") }.tag(4)
             }
         }
+        .onAppear {
+            #if targetEnvironment(simulator)
+            tab = UserDefaults.standard.integer(forKey:"previewTab")
+            #endif
+        }
         .onChange(of:c.session != nil) { _,ok in tab = ok ? 1 : 0; UIApplication.shared.isIdleTimerDisabled = ok }
         .onChange(of:feed.active) { _,ok in
             if ok { tab = 1 }
@@ -69,7 +74,8 @@ struct Connect: View {
                 } else {
                     Section("无线 · PTP/IP") {
                         Text("关闭其他遥控软件，连接机身热点或与相机加入同一局域网。请按实际地址填写。")
-                        TextField("相机 IP",text:$c.host).keyboardType(.decimalPad)
+                        Scan()
+                        TextField("相机 IP",text:$c.host).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                         Toggle("首次配对",isOn:$c.pairing)
                         Button("连接 Wi-Fi 相机") { c.connect(false) }
                     }.disabled(c.busy)
@@ -120,46 +126,3 @@ struct Plan: View {
         }
     }
 }
-struct Shoot: View {
-    @EnvironmentObject var c: Camera
-    @EnvironmentObject var feed: ExternalFeed
-    @State var sample: UIImage?
-    @State var photo: PhotosPickerItem?
-    @State var pulses = 50
-    var body: some View {
-        VStack {
-            if let img = feed.image ?? c.frame ?? sample {
-                Monitor(source:img,interactive:c.frame != nil && feed.image == nil)
-                if feed.active { Button(feed.saving ? "停止录制 MOV" : "录制采集卡 MOV") { feed.record(!feed.saving) } }
-                else if c.frame == nil { Button("本地预览 · 退出") { sample = nil } }
-            }
-            else { ContentUnavailableView("即时取景",systemImage:"camera.aperture",description:Text("请先连接相机并开启取景")) }
-            if !feed.active && c.frame == nil && sample == nil {
-                PhotosPicker("用照片试用监看工具",selection:$photo,matching:.images)
-                    .onChange(of:photo) { _,p in Task {
-                        if let bytes = try? await p?.loadTransferable(type:Data.self), let img = UIImage(data:bytes) {
-                            sample = await img.byPreparingThumbnail(ofSize:CGSize(width:1920,height:1920)) ?? img
-                        }
-                        photo = nil
-                    } }
-            }
-            if !c.sequence.isEmpty { Button("停止 · "+c.sequence) { c.batch?.cancel() }.tint(.orange) }
-            Text(c.meters).font(.caption.monospacedDigit())
-            if let s = c.session {
-                HStack {
-                    Button(c.live ? "关取景":"开取景") { c.toggleLive() }.disabled(c.recording)
-                    Button("AF") { c.focus() }
-                    Button { c.shoot() } label: { Image(systemName:"circle.inset.filled").font(.largeTitle) }.disabled(c.recording || !c.sequence.isEmpty)
-                    Button(c.recording ? "停录":"录像") { c.movie() }.tint(.red).disabled(!c.sequence.isEmpty)
-                }.buttonStyle(.bordered).disabled(c.busy)
-                HStack {
-                    ForEach([true,false],id:\.self) { near in
-                        Button(near ? "近":"远") { c.run { let r = await s.mfDrive(towardNear:near,pulses:UInt32(pulses)); c.note(String(describing:r)) } }
-                    }
-                    Stepper("MF \(pulses)",value:$pulses,in:5...1000,step:5)
-                }.padding().disabled(c.busy)
-            }
-        }
-    }
-}
-
