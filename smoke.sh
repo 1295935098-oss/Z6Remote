@@ -16,7 +16,7 @@ for kind in iPhone iPad; do
     echo "$launch"
     pid="${launch##* }"
     ready=0
-    for delay in 20 15 20 30 30; do
+    for delay in 25 15 20 30 45; do
       sleep "$delay"
       xcrun simctl io "$id" screenshot "previews/$kind-$view.png"
       if ! kill -0 "$pid" 2>/dev/null; then

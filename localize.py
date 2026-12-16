@@ -41,6 +41,11 @@ for name,items in json.loads(P("short.json").read_text()).items():
     hints.setdefault(name,{}).update(items)
 hints.update(json.loads(P("panels.json").read_text()))
 hints["PairingWizard.swift"].update({"Find your camera":"查找相机","Join camera Wi-Fi":"加入相机 Wi-Fi"})
+hints["NativeAppRoot.swift"]["Not connected"]="未连接"
+hints["MonitorPanels.swift"]={
+    "When a saved USB-C camera is plugged in and it is the only one, the app connects to it while it is waiting on the cameras page. Off, a plugged-in camera is listed and you tap to connect.":"在“我的相机”页，如果只插入一台已经配对的 USB-C 相机，应用会自动连接。关闭后，请在列表中轻点相机进行连接。",
+    "Chosen device (not connected)":"已选设备（未连接）"
+}
 hints["MonitorReferenceCopy.swift"].pop("REF",None)
 hints['NativeAppRoot.swift'].pop(') nearby. Pair a new camera to add another.')
 hints['NativeAppRoot.swift'].pop('). Tap one to connect.')
@@ -71,7 +76,27 @@ for en,zh in {"Peaking":"峰值对焦","False Color":"伪色","Zebra":"斑马纹
     change(tool,': "'+en+'"',': "'+zh+'"')
 labels='["PEAK":"峰值","FALSE":"伪色","ZEBRA":"斑马纹","WAVE":"波形","PARADE":"分量","HISTO":"直方图","VECTOR":"矢量","LIGHTS":"警示","AUDIO":"音频","GUIDES":"构图","GRID":"网格","CROSS":"十字","LEVEL":"水平","DE-SQ":"还原","MIRROR":"镜像","PROMPT":"提词","REF":"参考"]'
 change(next(base.rglob("MonitorAssistChip.swift")),'Text(id).font','Text('+labels+'[id] ?? id).font')
-change(next(base.rglob("MonitorSettingsPage.swift")),'tab.rawValue, subtitle:', '["Link":"连接","Sharing":"共享","View Assist":"监看辅助","Controls":"控制","Display":"显示","Storage":"存储","System":"系统"][tab.rawValue] ?? tab.rawValue, subtitle:')
+settings=next(base.rglob("MonitorSettingsPage.swift"))
+tabnames='["Link":"连接","Sharing":"共享","View Assist":"监看辅助","Controls":"控制","Display":"显示","Storage":"存储","System":"系统"]'
+change(settings,'tab.rawValue, subtitle:', tabnames+'[tab.rawValue] ?? tab.rawValue, subtitle:')
+change(settings,'Text(selection.rawValue)', 'Text('+tabnames+'[selection.rawValue] ?? selection.rawValue)')
+
+# Translate the segment caption, leaving Nikon settings, preference IDs, and
+# the original binding values untouched. Device names must remain verbatim.
+props=next(base.rglob("MonitorSettingsSourceProperties.swift"))
+before='public struct MonitorSettingsSourceGroups: View {'
+after=before+"""
+    nonisolated private static func displayTitle(_ raw: String, for propertyID: String) -> String {
+        switch propertyID {
+        case "picture.stream", "picture.quality", "processing.upscaler":
+            return ["Fast":"快速","Balanced":"均衡","Quality":"高画质","Off":"关闭"][raw] ?? raw
+        default:
+            return raw
+        }
+    }
+"""
+change(props,before,after)
+change(props,'compact: property.compact, title: { $0 },','compact: property.compact, title: { Self.displayTitle($0, for: property.id) },')
 
 
 # Xcode 26.3 times out type-checking the upstream root's long modifier chain.
