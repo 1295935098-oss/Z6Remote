@@ -11,8 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         task: [device, simulator]
-    runs-on: ${{ matrix.task == 'simulator' && 'macos-15' || 'macos-15-intel' }}
-    timeout-minutes: 55
+    runs-on: macos-15-intel
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
